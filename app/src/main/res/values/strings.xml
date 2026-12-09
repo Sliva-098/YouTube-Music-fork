@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">YT Music</string>
+    <string name="notification_channel_name">Воспроизведение музыки</string>
+    <string name="notification_channel_description">Управление фоновым воспроизведением YouTube Music</string>
+    <string name="notification_subtitle_default">Фоновое воспроизведение</string>
+    <string name="action_previous">Предыдущий трек</string>
+    <string name="action_play">Воспроизвести</string>
+    <string name="action_pause">Пауза</string>
+    <string name="action_next">Следующий трек</string>
+    <string name="action_stop">Остановить</string>
+</resources>

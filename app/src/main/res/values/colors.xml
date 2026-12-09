@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ytm_background">#030303</color>
+    <color name="ytm_red">#FF0000</color>
+    <color name="ytm_white">#FFFFFF</color>
+    <color name="ic_launcher_background">#FF0033</color>
+</resources>

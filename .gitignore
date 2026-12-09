@@ -1,0 +1,17 @@
+# Gradle & Android Studio
+.gradle/
+build/
+*/build/
+captures/
+.externalNativeBuild/
+.cxx/
+local.properties
+*.iml
+.idea/
+.DS_Store
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+graphify-out/
