@@ -76,6 +76,7 @@ import com.ytmusic.fork.ui.components.FullScreenPlayerSheet
 import com.ytmusic.fork.ui.components.MiniPlayerBar
 import com.ytmusic.fork.ui.components.TrackOptionsBottomSheet
 import com.ytmusic.fork.ui.components.WaveSettingsBottomSheet
+import com.ytmusic.fork.ui.components.WelcomeOnboardingScreen
 import com.ytmusic.fork.ui.screens.BrowseDetailScreen
 import com.ytmusic.fork.ui.screens.ExploreScreen
 import com.ytmusic.fork.ui.screens.HomeScreen
@@ -96,6 +97,7 @@ fun YtmApp(
 
     val playerState by app.playerController.state.collectAsState()
     val accountInfo by app.authManager.accountInfo.collectAsState()
+    val hasCompletedOnboarding by app.authManager.hasCompletedOnboarding.collectAsState()
     val selectedTheme by app.themeManager.selectedTheme.collectAsState()
     val selectedVisual by app.themeManager.selectedVisual.collectAsState()
     val waveConfig by app.myWaveEngine.config.collectAsState()
@@ -109,6 +111,15 @@ fun YtmApp(
     var optionsTrack by remember { mutableStateOf<Track?>(null) }
     var showAccountSheet by remember { mutableStateOf(false) }
     var showWaveSettings by remember { mutableStateOf(false) }
+
+    // First-launch onboarding choice: Sign in with Google OR Continue as Guest
+    if (!hasCompletedOnboarding && !accountInfo.isSignedIn) {
+        WelcomeOnboardingScreen(
+            onSignInGoogle = { onLaunchGoogleSignIn(false, true) },
+            onContinueGuest = { app.authManager.completeOnboarding() }
+        )
+        return
+    }
 
     LaunchedEffect(playerState.errorMessage) {
         val msg = playerState.errorMessage

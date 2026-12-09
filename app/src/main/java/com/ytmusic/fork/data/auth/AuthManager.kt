@@ -15,6 +15,16 @@ class AuthManager(context: Context) {
     private val _accountInfo = MutableStateFlow(loadAccountInfo())
     val accountInfo: StateFlow<AccountInfo> = _accountInfo.asStateFlow()
 
+    private val _hasCompletedOnboarding = MutableStateFlow(
+        prefs.getBoolean(KEY_ONBOARDING_DONE, false) || isSignedIn
+    )
+    val hasCompletedOnboarding: StateFlow<Boolean> = _hasCompletedOnboarding.asStateFlow()
+
+    fun completeOnboarding() {
+        prefs.edit().putBoolean(KEY_ONBOARDING_DONE, true).apply()
+        _hasCompletedOnboarding.value = true
+    }
+
     val isSignedIn: Boolean
         get() = !cookieString.isNullOrBlank() && extractSapisid(cookieString) != null
 
@@ -46,12 +56,14 @@ class AuthManager(context: Context) {
     ) {
         prefs.edit().apply {
             putString(KEY_COOKIES, cookies)
+            putBoolean(KEY_ONBOARDING_DONE, true)
             if (!visitorData.isNullOrBlank()) putString(KEY_VISITOR_DATA, visitorData)
             if (!dataSyncId.isNullOrBlank()) putString(KEY_DATA_SYNC_ID, dataSyncId)
             if (!name.isNullOrBlank()) putString(KEY_NAME, name)
             if (!email.isNullOrBlank()) putString(KEY_EMAIL, email)
             if (!avatarUrl.isNullOrBlank()) putString(KEY_AVATAR, avatarUrl)
         }.apply()
+        _hasCompletedOnboarding.value = true
         _accountInfo.value = loadAccountInfo()
     }
 
@@ -127,5 +139,6 @@ class AuthManager(context: Context) {
         private const val KEY_NAME = "account_name"
         private const val KEY_EMAIL = "account_email"
         private const val KEY_AVATAR = "account_avatar"
+        private const val KEY_ONBOARDING_DONE = "onboarding_done"
     }
 }
