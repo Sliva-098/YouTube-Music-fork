@@ -1,9 +1,13 @@
 package com.ytmusic.fork.playback
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.media.audiofx.AudioEffect
+import android.os.Build
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -18,9 +22,11 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.TeeAudioProcessor
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.ytmusic.fork.MainActivity
+import com.ytmusic.fork.R
 import com.ytmusic.fork.YtmApplication
 
 @OptIn(UnstableApi::class)
@@ -34,6 +40,16 @@ class MusicPlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         val app = application as YtmApplication
+
+        // Create a dedicated PUBLIC lock-screen notification channel (silent, no vibration,
+        // IMPORTANCE_DEFAULT + VISIBILITY_PUBLIC so Samsung One UI & Android 14-16 always show
+        // full media controls & skip buttons on the lock screen!)
+        ensureLockScreenMediaChannel()
+        val notificationProvider = DefaultMediaNotificationProvider.Builder(this)
+            .setChannelId(PLAYBACK_CHANNEL_ID)
+            .build()
+        notificationProvider.setSmallIcon(R.drawable.ic_notification_music)
+        setMediaNotificationProvider(notificationProvider)
 
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
@@ -192,7 +208,26 @@ class MusicPlaybackService : MediaSessionService() {
         }
     }
 
+    private fun ensureLockScreenMediaChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val nm = getSystemService(NotificationManager::class.java) ?: return
+        val channel = NotificationChannel(
+            PLAYBACK_CHANNEL_ID,
+            "Воспроизведение музыки",
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = "Плеер на экране блокировки и в шторке уведомлений"
+            setSound(null, null)
+            enableVibration(false)
+            enableLights(false)
+            setShowBadge(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+        nm.createNotificationChannel(channel)
+    }
+
     companion object {
         private const val TAG = "MusicPlaybackService"
+        private const val PLAYBACK_CHANNEL_ID = "ytm_lockscreen_playback"
     }
 }
