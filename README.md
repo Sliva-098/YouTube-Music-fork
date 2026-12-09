@@ -8,6 +8,18 @@
 
 ---
 
+## Обзор интерфейса
+
+<p align="center">
+  <img src="docs/media/showcase.gif" alt="Демо YouTube Music Fork" width="240" />
+</p>
+
+| Плеер и «Волна по треку» | «Моя волна» + 3D-визуалы | Настройка потока |
+| :---: | :---: | :---: |
+| <img src="docs/media/player.png" alt="Плеер" width="230" /> | <img src="docs/media/wave.png" alt="Моя волна" width="230" /> | <img src="docs/media/wave_settings.png" alt="Настройка волны" width="230" /> |
+
+---
+
 ## Основные возможности
 
 ### Звук и воспроизведение
