@@ -1,129 +1,244 @@
 package com.ytmusic.fork
 
-import android.accounts.AccountManager
 import android.annotation.SuppressLint
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.Color
-import android.net.Uri
+import android.graphics.Color as AndroidColor
+import android.os.Build
 import android.os.Bundle
-import android.view.Gravity
-import android.view.View
-import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.ImageButton
-import android.widget.LinearLayout
-import android.widget.ProgressBar
-import android.widget.TextView
+import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.updatePadding
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 
 /**
- * Dedicated OAuth screen for Google / YouTube Music sign-in & account switching.
- * - Supports Android's native system Google account email picker (AccountManager.newChooseAccountIntent)
- *   to pre-fill Email into Google AccountChooser without manual typing.
- * - Supports 1-tap switching among previously signed-in Google sessions via AccountChooser.
- * - Captures YouTube Music cookies (SAPISID) + visitorData so likes, playlists, and recommendations
- *   stay 100% synced with official YouTube Music on PC & mobile.
+ * Clean, official-style dark OAuth screen for Google / YouTube Music sign-in & account switching.
+ * Opens Google's official Material 3 AccountChooser directly (no legacy Android 4.0 AccountManager dialog),
+ * styled like an official Chrome Custom Tab with dark theme, lock badge, smooth loading veil, and
+ * automatic SAPISID + visitorData cookie capture for full 2-way YouTube Music sync.
  */
-class GoogleLoginActivity : AppCompatActivity() {
+class GoogleLoginActivity : ComponentActivity() {
 
-    private lateinit var webView: WebView
+    private var webViewRef: WebView? = null
     private var completed = false
     private var forceChooserMode = false
     private var userInteractedWithChooser = false
 
-    private val systemAccountPickerLauncher = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val chosenEmail = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
-        loadGoogleChooser(prefillEmail = chosenEmail)
-    }
+    private var loadProgress by mutableIntStateOf(0)
+    private var hasPaintedFirstPage by mutableStateOf(false)
+    private var currentHost by mutableStateOf("accounts.google.com")
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         forceChooserMode = intent.getBooleanExtra(EXTRA_FORCE_CHOOSER, false)
-        val launchSystemPicker = intent.getBooleanExtra(EXTRA_PICK_SYSTEM_ACCOUNT, false)
 
-        val darkBg = Color.parseColor("#030303")
+        val darkSurface = AndroidColor.parseColor("#131316")
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(darkBg),
-            navigationBarStyle = SystemBarStyle.dark(darkBg)
+            statusBarStyle = SystemBarStyle.dark(darkSurface),
+            navigationBarStyle = SystemBarStyle.dark(darkSurface)
         )
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(darkBg)
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
+        setContent {
+            val bgDark = Color(0xFF0E0E11)
+            val barDark = Color(0xFF141418)
+            val googleBlue = Color(0xFF8AB4F8)
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(bgDark)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .imePadding()
+            ) {
+                // Sleek Chrome-Custom-Tab / Official OAuth Top Bar
+                Surface(
+                    color = barDark,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = { finish() }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Закрыть",
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 4.dp)
+                        ) {
+                            Text(
+                                text = if (forceChooserMode) "Смена аккаунта Google" else "Вход через Google",
+                                color = Color.White,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Lock,
+                                    contentDescription = null,
+                                    tint = Color(0xFF81C995),
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = currentHost,
+                                    color = Color.White.copy(alpha = 0.62f),
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        IconButton(onClick = { webViewRef?.reload() }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = "Обновить",
+                                tint = Color.White.copy(alpha = 0.78f),
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                    }
+                }
+
+                if (loadProgress in 1..99) {
+                    LinearProgressIndicator(
+                        progress = { loadProgress / 100f },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.5.dp),
+                        color = googleBlue,
+                        trackColor = Color.White.copy(alpha = 0.08f)
+                    )
+                } else {
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                }
+
+                // WebView container with smooth dark loading veil (zero white flash!)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .background(bgDark)
+                ) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { ctx ->
+                            createAuthWebView(ctx).also { wv ->
+                                webViewRef = wv
+                                wv.loadUrl(GOOGLE_ACCOUNT_CHOOSER_URL)
+                            }
+                        }
+                    )
+
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = !hasPaintedFirstPage,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(bgDark),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(34.dp),
+                                    strokeWidth = 3.dp,
+                                    color = googleBlue
+                                )
+                                Spacer(modifier = Modifier.height(14.dp))
+                                Text(
+                                    text = "Подключаемся к Google…",
+                                    color = Color.White.copy(alpha = 0.72f),
+                                    fontSize = 14.sp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
+    }
 
-        val topBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.parseColor("#121212"))
-            val padH = dp(12)
-            val padV = dp(10)
-            setPadding(padH, padV, padH, padV)
-        }
-
-        val closeBtn = ImageButton(this).apply {
-            setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
-            setColorFilter(Color.WHITE)
-            setBackgroundColor(Color.TRANSPARENT)
-            contentDescription = "Закрыть"
-            setOnClickListener { finish() }
-        }
-
-        val titleView = TextView(this).apply {
-            text = if (forceChooserMode) "Выбор Google Аккаунта" else "Вход в Google Аккаунт"
-            setTextColor(Color.WHITE)
-            textSize = 18f
-            setPadding(dp(12), 0, 0, 0)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-
-        val pickAccountBtn = TextView(this).apply {
-            text = "Аккаунты"
-            setTextColor(Color.parseColor("#8AB4F8"))
-            textSize = 14f
-            setPadding(dp(10), dp(6), dp(6), dp(6))
-            setOnClickListener { launchNativeGoogleAccountPicker() }
-        }
-
-        topBar.addView(closeBtn)
-        topBar.addView(titleView)
-        topBar.addView(pickAccountBtn)
-
-        val progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            isIndeterminate = false
-            max = 100
-            visibility = View.GONE
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3))
-        }
-
-        webView = WebView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-            setBackgroundColor(Color.WHITE)
+    @SuppressLint("SetJavaScriptEnabled")
+    @Suppress("DEPRECATION")
+    private fun createAuthWebView(context: Context): WebView {
+        return WebView(context).apply {
+            setBackgroundColor(AndroidColor.parseColor("#0E0E11"))
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
                 cacheMode = WebSettings.LOAD_DEFAULT
-                val cleanUa = WebSettings.getDefaultUserAgent(this@GoogleLoginActivity)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    isAlgorithmicDarkeningAllowed = true
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    forceDark = WebSettings.FORCE_DARK_ON
+                }
+                val cleanUa = WebSettings.getDefaultUserAgent(context)
                     .replace("; wv", "")
                     .replace(Regex("Version/\\d+\\.\\d+\\s*"), "")
                     .replace(Regex("\\s{2,}"), " ")
@@ -137,8 +252,10 @@ class GoogleLoginActivity : AppCompatActivity() {
 
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                    progressBar.visibility = if (newProgress in 1..99) View.VISIBLE else View.GONE
-                    progressBar.progress = newProgress
+                    loadProgress = newProgress
+                    if (newProgress >= 45) {
+                        hasPaintedFirstPage = true
+                    }
                 }
             }
 
@@ -150,6 +267,7 @@ class GoogleLoginActivity : AppCompatActivity() {
                     val scheme = request.url?.scheme?.lowercase().orEmpty()
                     if (scheme != "https" && scheme != "http") return true
                     val host = request.url?.host?.lowercase().orEmpty()
+                    if (host.isNotBlank()) currentHost = host
                     if (host.contains("accounts.google")) {
                         userInteractedWithChooser = true
                     }
@@ -158,6 +276,10 @@ class GoogleLoginActivity : AppCompatActivity() {
 
                 override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                     super.onPageStarted(view, url, favicon)
+                    url?.let {
+                        val host = runCatching { android.net.Uri.parse(it).host }.getOrNull()
+                        if (!host.isNullOrBlank()) currentHost = host
+                    }
                     if (url?.contains("accounts.google.") == true) {
                         userInteractedWithChooser = true
                     }
@@ -166,61 +288,18 @@ class GoogleLoginActivity : AppCompatActivity() {
 
                 override fun onPageFinished(view: WebView, url: String?) {
                     super.onPageFinished(view, url)
+                    hasPaintedFirstPage = true
                     CookieManager.getInstance().flush()
                     checkForAuthCookies(view, url)
                 }
             }
         }
-
-        root.addView(topBar)
-        root.addView(progressBar)
-        root.addView(webView)
-
-        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
-            view.updatePadding(bars.left, bars.top, bars.right, bars.bottom)
-            insets
-        }
-
-        setContentView(root)
-
-        if (launchSystemPicker) {
-            launchNativeGoogleAccountPicker()
-        } else {
-            loadGoogleChooser(prefillEmail = null)
-        }
-    }
-
-    private fun launchNativeGoogleAccountPicker() {
-        try {
-            val pickIntent = AccountManager.newChooseAccountIntent(
-                null,
-                null,
-                arrayOf("com.google"),
-                null,
-                null,
-                null,
-                null
-            )
-            systemAccountPickerLauncher.launch(pickIntent)
-        } catch (_: Exception) {
-            loadGoogleChooser(prefillEmail = null)
-        }
-    }
-
-    private fun loadGoogleChooser(prefillEmail: String?) {
-        val base = Uri.parse(GOOGLE_ACCOUNT_CHOOSER_URL).buildUpon()
-        if (!prefillEmail.isNullOrBlank()) {
-            base.appendQueryParameter("Email", prefillEmail)
-        }
-        webView.loadUrl(base.build().toString())
     }
 
     private fun checkForAuthCookies(view: WebView, url: String?) {
         if (completed || url.isNullOrBlank()) return
         if (!url.startsWith("https://music.youtube.com")) return
 
-        // In forced account-switch mode, make sure we actually visited AccountChooser before capturing.
         if (forceChooserMode && !userInteractedWithChooser) return
 
         val cm = CookieManager.getInstance()
@@ -257,12 +336,11 @@ class GoogleLoginActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        webView.stopLoading()
-        webView.destroy()
+        webViewRef?.stopLoading()
+        webViewRef?.destroy()
+        webViewRef = null
         super.onDestroy()
     }
-
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     companion object {
         const val EXTRA_FORCE_CHOOSER = "force_chooser"
@@ -272,7 +350,7 @@ class GoogleLoginActivity : AppCompatActivity() {
             "https://accounts.google.com/AccountChooser?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F"
 
         fun createIntent(
-            context: android.content.Context,
+            context: Context,
             forceChooser: Boolean = false,
             pickSystemAccount: Boolean = false
         ): Intent = Intent(context, GoogleLoginActivity::class.java).apply {
