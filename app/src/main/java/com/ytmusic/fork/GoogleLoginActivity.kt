@@ -187,7 +187,12 @@ class GoogleLoginActivity : ComponentActivity() {
                         factory = { ctx ->
                             createAuthWebView(ctx).also { wv ->
                                 webViewRef = wv
-                                wv.loadUrl(GOOGLE_ACCOUNT_CHOOSER_URL)
+                                val targetUrl = if (forceChooserMode) {
+                                    "$GOOGLE_MUSIC_LOGIN_URL&prompt=select_account"
+                                } else {
+                                    GOOGLE_MUSIC_LOGIN_URL
+                                }
+                                wv.loadUrl(targetUrl)
                             }
                         }
                     )
@@ -232,18 +237,15 @@ class GoogleLoginActivity : ComponentActivity() {
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
+                databaseEnabled = true
                 cacheMode = WebSettings.LOAD_DEFAULT
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     isAlgorithmicDarkeningAllowed = true
                 } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     forceDark = WebSettings.FORCE_DARK_ON
                 }
-                val cleanUa = WebSettings.getDefaultUserAgent(context)
-                    .replace("; wv", "")
-                    .replace(Regex("Version/\\d+\\.\\d+\\s*"), "")
-                    .replace(Regex("\\s{2,}"), " ")
-                    .trim()
-                userAgentString = cleanUa
+                // Keep native WebView UA intact so User-Agent matches Sec-CH-UA Client Hints
+                // (spoofing UA causes Google's "browser may not be secure" mismatch check).
             }
 
             val cm = CookieManager.getInstance()
@@ -346,8 +348,8 @@ class GoogleLoginActivity : ComponentActivity() {
         const val EXTRA_FORCE_CHOOSER = "force_chooser"
         const val EXTRA_PICK_SYSTEM_ACCOUNT = "pick_system_account"
 
-        private const val GOOGLE_ACCOUNT_CHOOSER_URL =
-            "https://accounts.google.com/AccountChooser?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F"
+        private const val GOOGLE_MUSIC_LOGIN_URL =
+            "https://accounts.google.com/ServiceLogin?ltmpl=music&service=youtube&passive=true&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26next%3Dhttps%253A%252F%252Fmusic.youtube.com%252F"
 
         fun createIntent(
             context: Context,

@@ -1,8 +1,12 @@
 package com.ytmusic.fork.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -12,17 +16,26 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntOffset
+import androidx.activity.compose.BackHandler
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -618,76 +631,156 @@ fun AccountBottomSheet(
     onOpenBatterySettings: () -> Unit = {}
 ) {
     val palette = YtmColors.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = palette.surface
+    val scope = rememberCoroutineScope()
+    val offsetY = remember { Animatable(900f) }
+
+    LaunchedEffect(Unit) {
+        offsetY.animateTo(0f, animationSpec = tween(220))
+    }
+
+    fun dismissSmoothly() {
+        scope.launch {
+            offsetY.animateTo(1200f, animationSpec = tween(180))
+            onDismiss()
+        }
+    }
+
+    BackHandler(onBack = ::dismissSmoothly)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = (0.62f * (1f - (offsetY.value / 1200f).coerceIn(0f, 1f)))))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = ::dismissSmoothly
+            ),
+        contentAlignment = Alignment.BottomCenter
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            // Fixed non-scrolling top header (zero nested-scroll conflict on fast downward swipe!)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+        Surface(
+            color = palette.surface,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            tonalElevation = 8.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.86f)
+                .offset { IntOffset(0, offsetY.value.roundToInt().coerceAtLeast(0)) }
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                )
+        ) {
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 20.dp, end = 12.dp, bottom = 12.dp)
+                    .fillMaxSize()
+                    .navigationBarsPadding()
             ) {
-                Box(
+                // Dedicated draggable handle + header (zero nested-scroll fight, 100% smooth fast-swipe dismiss!)
+                Column(
                     modifier = Modifier
-                        .size(52.dp)
-                        .clip(CircleShape)
-                        .background(palette.surfaceElevated),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .pointerInput(Unit) {
+                            detectVerticalDragGestures(
+                                onVerticalDrag = { _, dragAmount ->
+                                    scope.launch {
+                                        offsetY.snapTo((offsetY.value + dragAmount).coerceAtLeast(0f))
+                                    }
+                                },
+                                onDragEnd = {
+                                    if (offsetY.value > 180f) {
+                                        dismissSmoothly()
+                                    } else {
+                                        scope.launch { offsetY.animateTo(0f, animationSpec = tween(180)) }
+                                    }
+                                },
+                                onDragCancel = {
+                                    scope.launch { offsetY.animateTo(0f, animationSpec = tween(180)) }
+                                }
+                            )
+                        }
                 ) {
-                    if (accountInfo.isSignedIn && accountInfo.avatarUrl.isNotBlank()) {
-                        AsyncImage(
-                            model = accountInfo.avatarUrl,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.AccountCircle,
-                            contentDescription = null,
-                            tint = palette.textSecondary,
-                            modifier = Modifier.size(44.dp)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp, bottom = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(38.dp)
+                                .height(4.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.28f))
                         )
                     }
-                }
-                Spacer(modifier = Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (accountInfo.isSignedIn) accountInfo.name else "Гостевой режим",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = palette.textPrimary
-                    )
-                    Text(
-                        text = if (accountInfo.isSignedIn) {
-                            accountInfo.email.ifBlank { "Синхронизировано с YouTube Music (ПК и телефон)" }
-                        } else {
-                            "История и скачивания локально. Войдите для синхронизации лайков с ПК."
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (accountInfo.isSignedIn) palette.green else palette.textSecondary
-                    )
-                }
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Закрыть",
-                        tint = palette.textSecondary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
 
-            // LazyColumn body cooperates smoothly with ModalBottomSheet fast-fling dismiss!
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp)
-            ) {
-                item(key = "account_actions") {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 12.dp, bottom = 12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(CircleShape)
+                                .background(palette.surfaceElevated),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (accountInfo.isSignedIn && accountInfo.avatarUrl.isNotBlank()) {
+                                AsyncImage(
+                                    model = accountInfo.avatarUrl,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.AccountCircle,
+                                    contentDescription = null,
+                                    tint = palette.textSecondary,
+                                    modifier = Modifier.size(44.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (accountInfo.isSignedIn) accountInfo.name else "Гостевой режим",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = palette.textPrimary
+                            )
+                            Text(
+                                text = if (accountInfo.isSignedIn) {
+                                    accountInfo.email.ifBlank { "Синхронизировано с YouTube Music (ПК и телефон)" }
+                                } else {
+                                    "История и скачивания локально. Войдите для синхронизации лайков с ПК."
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (accountInfo.isSignedIn) palette.green else palette.textSecondary
+                            )
+                        }
+                        IconButton(onClick = ::dismissSmoothly) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Закрыть",
+                                tint = palette.textSecondary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Independent scrollable body (fixed height container -> zero anchor jitter!)
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = 20.dp, end = 20.dp, bottom = 28.dp)
+                ) {
                     Spacer(modifier = Modifier.height(2.dp))
                     if (!accountInfo.isSignedIn) {
                 Button(
@@ -940,7 +1033,7 @@ fun AccountBottomSheet(
             SheetActionItem(
                 icon = Icons.Rounded.CleaningServices,
                 label = "Очистить кэш потоков",
-                onClick = { onClearCacheClick(); onDismiss() }
+                onClick = { onClearCacheClick(); dismissSmoothly() }
             )
                 }
             }
